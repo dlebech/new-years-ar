@@ -3,6 +3,7 @@ import { HatManager } from './ar/hats.js';
 import { SilentFireworksEngine } from './ar/fireworks.js';
 import { ARSurfaceManager } from './ar/surface.js';
 import { ARHeadTracker, screenNormToWorldAtDepth } from './ar/tracker.js';
+import { PartyPopperManager } from './ar/popper.js';
 import { captureARPhoto } from './utils/photo.js';
 
 // DOM Elements
@@ -21,8 +22,10 @@ const bottomDock = document.getElementById('bottom-dock');
 const trackingStatusEl = document.getElementById('tracking-status');
 const modeBanner = document.getElementById('mode-banner');
 const modeBannerText = document.getElementById('mode-banner-text');
+const btnLightPoppers = document.getElementById('btn-light-poppers');
 const btnClearPins = document.getElementById('btn-clear-pins');
 
+const btnPopperMode = document.getElementById('btn-popper-mode');
 const btnSurfaceGrid = document.getElementById('btn-surface-grid');
 const btnPinMode = document.getElementById('btn-pin-mode');
 const btnFlipCamera = document.getElementById('btn-flip-camera');
@@ -40,6 +43,7 @@ let facingMode = 'environment'; // 'environment' (rear) or 'user' (front selfie)
 let currentStream = null;
 let isDemoMode = false;
 let isPinMode = false;
+let isPopperMode = false;
 let isStarted = false;
 let toastTimer = null;
 
@@ -77,6 +81,7 @@ const hats = new HatManager(scene);
 const fireworks = new SilentFireworksEngine(scene);
 const surfaces = new ARSurfaceManager(scene, camera);
 const tracker = new ARHeadTracker(camera);
+const poppers = new PartyPopperManager(scene, camera, fireworks);
 
 function resize() {
   const w = window.innerWidth;
@@ -103,17 +108,46 @@ function showToast(msg, durationMs = 2000) {
   }, durationMs);
 }
 
-function updatePinBanner() {
+function updateModeBanner() {
   const pinCount = tracker.manualPins.length;
-  if (isPinMode || pinCount > 0) {
+  const idlePoppers = poppers.poppers.filter((p) => p.state === 'idle').length;
+
+  if (isPopperMode) {
     modeBanner.classList.remove('hidden');
-    modeBannerText.textContent = isPinMode
-      ? 'Tap any person or dog head to pin a hat'
-      : `${pinCount} pinned head${pinCount === 1 ? '' : 's'} active`;
-    btnClearPins.classList.toggle('hidden', pinCount === 0);
-  } else {
-    modeBanner.classList.add('hidden');
+    modeBannerText.textContent =
+      idlePoppers > 0
+        ? 'Tap table to add more, or tap a popper to light its fuse!'
+        : 'Tap a table/floor to place a 2027 Party Popper';
+    btnLightPoppers.classList.toggle('hidden', idlePoppers === 0);
+    btnClearPins.classList.add('hidden');
+    return;
   }
+
+  if (isPinMode) {
+    modeBanner.classList.remove('hidden');
+    modeBannerText.textContent = 'Tap any person or dog head to pin a hat';
+    btnLightPoppers.classList.add('hidden');
+    btnClearPins.classList.toggle('hidden', pinCount === 0);
+    return;
+  }
+
+  if (idlePoppers > 0) {
+    modeBanner.classList.remove('hidden');
+    modeBannerText.textContent = `${idlePoppers} party popper${idlePoppers === 1 ? '' : 's'} ready — tap to light fuse!`;
+    btnLightPoppers.classList.remove('hidden');
+    btnClearPins.classList.add('hidden');
+    return;
+  }
+
+  if (pinCount > 0) {
+    modeBanner.classList.remove('hidden');
+    modeBannerText.textContent = `${pinCount} pinned head${pinCount === 1 ? '' : 's'} active`;
+    btnLightPoppers.classList.add('hidden');
+    btnClearPins.classList.remove('hidden');
+    return;
+  }
+
+  modeBanner.classList.add('hidden');
 }
 
 function updateStatusPill() {
@@ -285,16 +319,21 @@ function drawDemoRoom(elapsed) {
   const dog2Sx = 0.75 + sway * 0.7;
   const dog2Sy = 0.68 - (dogR * 0.94 / h) * 0.78;
 
+  const demoLEye = screenNormToWorldAtDepth(0.5 + sway - (hr * 0.32) / w, 0.44 - (hr * 0.1) / h, 2.4, camera);
+  const demoREye = screenNormToWorldAtDepth(0.5 + sway + (hr * 0.32) / w, 0.44 - (hr * 0.1) / h, 2.4, camera);
+
   tracker.setDemoTargets([
     {
       id: 'demo-human-1',
       kind: 'human',
       sx: humanSx,
-      sy: humanSy,
-      hitRadius: 0.1,
+      sy: 0.44,
+      hitRadius: 0.11,
       position: screenNormToWorldAtDepth(humanSx, humanSy, 2.5, camera),
       quaternion: new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0, Math.sin(elapsed * 1.4) * 0.08)),
       scale: 0.34,
+      eyes: [demoLEye, demoREye],
+      gazeDir: new THREE.Vector3(0, 0.16, 1).normalize(),
     },
     {
       id: 'demo-dog-1',
@@ -373,15 +412,37 @@ btnSurfaceGrid.addEventListener('click', () => {
   showToast(on ? 'AR Surface Grid ON 📐' : 'AR Surface Grid OFF', 1400);
 });
 
+btnPopperMode.addEventListener('click', () => {
+  isPopperMode = !isPopperMode;
+  if (isPopperMode) {
+    isPinMode = false;
+    btnPinMode.classList.remove('active');
+  }
+  btnPopperMode.classList.toggle('active', isPopperMode);
+  updateModeBanner();
+});
+
+btnLightPoppers.addEventListener('click', () => {
+  const lit = poppers.lightAll();
+  if (lit > 0) {
+    showToast(`🔥 Lighting ${lit} fuse${lit === 1 ? '' : 's'}!`, 1600);
+    updateModeBanner();
+  }
+});
+
 btnPinMode.addEventListener('click', () => {
   isPinMode = !isPinMode;
+  if (isPinMode) {
+    isPopperMode = false;
+    btnPopperMode.classList.remove('active');
+  }
   btnPinMode.classList.toggle('active', isPinMode);
-  updatePinBanner();
+  updateModeBanner();
 });
 
 btnClearPins.addEventListener('click', () => {
   tracker.clearManualPins();
-  updatePinBanner();
+  updateModeBanner();
   showToast('Cleared pinned heads', 1400);
 });
 
@@ -408,7 +469,7 @@ btnAllHeads.addEventListener('click', () => {
   targets.forEach((t, i) => {
     window.setTimeout(() => {
       hats.triggerHeadBounce(t.id);
-      fireworks.launchFromHead(t.position, t.scale);
+      fireworks.launchFromTarget(t);
     }, i * 90);
   });
 });
@@ -460,9 +521,29 @@ arCanvas.addEventListener('pointerdown', (e) => {
 
   if (isPinMode) {
     const pin = tracker.addManualPin(sx, sy);
-    fireworks.launchFromHead(pin.position, pin.scale);
-    updatePinBanner();
+    fireworks.launchFromHead(pin.position, pin.scale, pin.sy);
+    updateModeBanner();
     showToast('Head pinned! Tap Pin again when done 📌', 1600);
+    return;
+  }
+
+  // Always check if user tapped an existing placed party popper to light its fuse!
+  const tappedPopper = poppers.findTappedPopper(sx, sy);
+  if (tappedPopper) {
+    if (poppers.lightPopper(tappedPopper)) {
+      showToast('Fuse lit! Watch it pop... 🔥', 1500);
+      updateModeBanner();
+    }
+    return;
+  }
+
+  // In Popper Mode, tap any table/floor surface to place a new 2027 Party Popper
+  if (isPopperMode) {
+    const { point, normal, surfaceType } = surfaces.screenToSurfacePoint(sx, sy, { preferHorizontal: true });
+    surfaces.spawnSurfaceRipple(point, surfaceType, normal);
+    poppers.placePopper(point);
+    updateModeBanner();
+    showToast('Party popper placed! Tap it to light the fuse 🧨', 1800);
     return;
   }
 
@@ -470,14 +551,17 @@ arCanvas.addEventListener('pointerdown', (e) => {
   const tappedHead = tracker.findTappedHead(sx, sy);
   if (tappedHead) {
     hats.triggerHeadBounce(tappedHead.id);
-    fireworks.launchFromHead(tappedHead.position, tappedHead.scale);
+    fireworks.launchFromTarget(tappedHead);
     return;
   }
 
-  // Otherwise launch from the tapped 3D AR surface point!
-  const { point, surfaceType } = surfaces.screenToSurfacePoint(sx, sy);
-  surfaces.spawnSurfaceRipple(point, surfaceType);
-  fireworks.launchRocket(point, { scale: 1.0 });
+  // Otherwise launch from the tapped 3D AR surface point (upward from floors, sideways/outward from vertical walls!)
+  const { point, normal, surfaceType } = surfaces.screenToSurfacePoint(sx, sy);
+  surfaces.spawnSurfaceRipple(point, surfaceType, normal);
+  fireworks.launchRocket(point, {
+    scale: 1.0,
+    direction: normal,
+  });
 });
 
 // --- Main Animation Loop ---
@@ -499,6 +583,7 @@ function animate(nowMs) {
     const targets = tracker.getAllTargets();
     hats.update(targets, dt, elapsed);
     surfaces.update(dt);
+    poppers.update(dt, elapsed);
     fireworks.update(dt, elapsed);
 
     statusAccum += dt;

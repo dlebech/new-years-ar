@@ -1,9 +1,12 @@
 import * as THREE from 'three';
 
+const UP = new THREE.Vector3(0, 1, 0);
+
 /**
  * Gyroscope-assisted 3D AR Surface Manager.
- * Maps phone screen taps onto an angled 3D ground/table surface plane (and wall fallback for upper taps),
- * renders subtle AR surface ripples on launch, and offers an optional toggleable AR surface grid.
+ * Detects virtual floor/table planes AND vertical walls (back wall + left/right side walls)
+ * with outward 3D surface normals so fireworks can shoot upward from floors/tables
+ * OR sideways/outward from vertical surfaces!
  */
 export class ARSurfaceManager {
   constructor(scene, camera) {
@@ -13,16 +16,19 @@ export class ARSurfaceManager {
     this.raycaster = new THREE.Raycaster();
     this.ndc = new THREE.Vector2();
 
-    // Virtual AR ground plane (y = -1.25m below camera eye level, tilted gently by phone pitch)
+    // Virtual AR ground/table plane (y = -1.25m below camera eye level, tilted gently by phone pitch)
     this.groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 1.25);
-    // Vertical backdrop plane for upper-screen / wall taps
-    this.wallPlane = new THREE.Plane(new THREE.Vector3(0, 0, 1), 4.2);
+    // Vertical back wall plane
+    this.wallPlane = new THREE.Plane(new THREE.Vector3(0, 0, 1), 4.0);
+    // Side vertical walls for dramatic sideways wall launches
+    this.leftWallPlane = new THREE.Plane(new THREE.Vector3(1, 0, 0), 2.1);
+    this.rightWallPlane = new THREE.Plane(new THREE.Vector3(-1, 0, 0), 2.1);
 
-    this.phonePitchRad = 0; // smoothed pitch from DeviceOrientationEvent
+    this.phonePitchRad = 0;
     this.phoneRollRad = 0;
     this.hasGyro = false;
 
-    // Optional visual AR surface grid so user can see the detected 3D floor/table perspective
+    // Visual AR surface grid showing the virtual floor/table plane
     this.gridGroup = new THREE.Group();
     this.gridHelper = new THREE.GridHelper(14, 24, 0xffd257, 0x4cc9f0);
     this.gridHelper.material.transparent = true;
@@ -32,7 +38,7 @@ export class ARSurfaceManager {
     this.gridGroup.visible = false;
     this.scene.add(this.gridGroup);
 
-    // Expanding golden launch rings when user taps a surface
+    // Expanding golden launch rings oriented flat against the tapped surface normal
     this.ripples = [];
     this.rippleGeo = new THREE.RingGeometry(0.085, 0.108, 36);
     this.rippleGeo.rotateX(-Math.PI / 2);
@@ -44,7 +50,6 @@ export class ARSurfaceManager {
     if (typeof window === 'undefined' || !('DeviceOrientationEvent' in window)) return false;
 
     try {
-      // iOS 13+ requires explicit permission request inside user gesture
       if (typeof DeviceOrientationEvent.requestPermission === 'function') {
         const res = await DeviceOrientationEvent.requestPermission();
         if (res !== 'granted') return false;
@@ -59,8 +64,6 @@ export class ARSurfaceManager {
   _handleOrientation(e) {
     if (e.beta == null || e.gamma == null) return;
     this.hasGyro = true;
-    // Phone held upright in portrait has beta ~ 75-90 deg.
-    // Convert beta relative to vertical (85 deg) into pitch tilt (-45 to +45 deg)
     const pitchDeg = THREE.MathUtils.clamp((e.beta - 82) * 0.75, -40, 40);
     const rollDeg = THREE.MathUtils.clamp(e.gamma * 0.35, -25, 25);
     this.phonePitchRad = THREE.MathUtils.lerp(
@@ -85,29 +88,86 @@ export class ARSurfaceManager {
   }
 
   /**
-   * Projects a normalized screen coordinate (nx in [0..1], ny in [0..1]) onto a 3D surface point.
+   * Projects a normalized screen coordinate (nx in [0..1], ny in [0..1]) onto a 3D surface
+   * and returns { point, normal, surfaceType } where surfaceType is 'floor' | 'left-wall' | 'right-wall' | 'back-wall'.
    */
-  screenToSurfacePoint(nx, ny) {
+  screenToSurfacePoint(nx, ny, options = {}) {
     this.ndc.set(nx * 2 - 1, -(ny * 2 - 1));
     this.raycaster.setFromCamera(this.ndc, this.camera);
 
-    const hit = new THREE.Vector3();
-    const hitGround = this.raycaster.ray.intersectPlane(this.groundPlane, hit);
+    const floorHit = new THREE.Vector3();
+    const hitGround = this.raycaster.ray.intersectPlane(this.groundPlane, floorHit);
 
-    // If ray hits the ground/table plane in front of the camera at a reasonable distance (1.2m - 9m)
-    if (hitGround && hit.z < -1.0 && hit.z > -9.5) {
-      return { point: hit, surfaceType: 'floor' };
+    // If caller wants a horizontal table/floor surface (e.g. placing a party popper)
+    if (options.preferHorizontal) {
+      if (hitGround && floorHit.z < -0.9 && floorHit.z > -8.5) {
+        return {
+          point: floorHit,
+          normal: this.groundPlane.normal.clone(),
+          surfaceType: 'floor',
+        };
+      }
+      // Fallback: place on an imaginary waist-height table at z = -2.8
+      const tablePlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0.75);
+      const tableHit = new THREE.Vector3();
+      if (this.raycaster.ray.intersectPlane(tablePlane, tableHit) && tableHit.z < -0.8 && tableHit.z > -8.5) {
+        return {
+          point: tableHit,
+          normal: UP.clone(),
+          surfaceType: 'floor',
+        };
+      }
+      const fallback = new THREE.Vector3();
+      this.raycaster.ray.at(2.8, fallback);
+      return { point: fallback, normal: UP.clone(), surfaceType: 'floor' };
     }
 
-    // Otherwise intersect the mid-room wall/surface plane
+    // Side vertical walls (left & right screen edges above lower floor) -> perpendicular sideways fireworks!
+    if (ny < 0.76 && nx < 0.24) {
+      const hit = new THREE.Vector3();
+      if (this.raycaster.ray.intersectPlane(this.leftWallPlane, hit) && hit.z < -0.8 && hit.z > -7.0) {
+        return {
+          point: hit,
+          normal: this.leftWallPlane.normal.clone(), // (1, 0, 0) perpendicular to left wall
+          surfaceType: 'left-wall',
+        };
+      }
+    }
+
+    if (ny < 0.76 && nx > 0.76) {
+      const hit = new THREE.Vector3();
+      if (this.raycaster.ray.intersectPlane(this.rightWallPlane, hit) && hit.z < -0.8 && hit.z > -7.0) {
+        return {
+          point: hit,
+          normal: this.rightWallPlane.normal.clone(), // (-1, 0, 0) perpendicular to right wall
+          surfaceType: 'right-wall',
+        };
+      }
+    }
+
+    // Floor / table surface
+    if (hitGround && floorHit.z < -1.0 && floorHit.z > -8.5) {
+      return {
+        point: floorHit,
+        normal: this.groundPlane.normal.clone(), // perpendicular to floor/table
+        surfaceType: 'floor',
+      };
+    }
+
+    // Center vertical wall: perpendicular outward into the room!
     const wallHit = new THREE.Vector3();
     this.raycaster.ray.intersectPlane(this.wallPlane, wallHit);
-    return { point: wallHit, surfaceType: 'wall' };
+    return {
+      point: wallHit,
+      normal: this.wallPlane.normal.clone(), // (0, 0, 1) perpendicular to back wall
+      surfaceType: 'back-wall',
+    };
   }
 
-  spawnSurfaceRipple(position, surfaceType = 'floor') {
+  spawnSurfaceRipple(position, surfaceType = 'floor', normal = UP) {
+    const isWall = surfaceType !== 'floor';
     const mat = new THREE.MeshBasicMaterial({
-      color: 0xffdf7a,
+      color: isWall ? 0x6ce5ff : 0xffdf7a,
       transparent: true,
       opacity: 0.9,
       side: THREE.DoubleSide,
@@ -115,18 +175,13 @@ export class ARSurfaceManager {
       depthWrite: false,
     });
     const mesh = new THREE.Mesh(this.rippleGeo, mat);
-    mesh.position.copy(position);
-    if (surfaceType === 'wall') {
-      mesh.rotation.x = Math.PI / 2;
-    } else {
-      mesh.position.y += 0.015;
-    }
+    mesh.position.copy(position).addScaledVector(normal, 0.02);
+    mesh.quaternion.setFromUnitVectors(UP, normal.clone().normalize());
     this.scene.add(mesh);
     this.ripples.push({ mesh, age: 0, maxAge: 0.65 });
   }
 
   update(dt) {
-    // Tilt virtual ground plane subtly based on phone orientation
     const normal = new THREE.Vector3(0, 1, 0);
     if (this.hasGyro) {
       normal.applyAxisAngle(new THREE.Vector3(1, 0, 0), this.phonePitchRad * 0.45);
@@ -140,7 +195,6 @@ export class ARSurfaceManager {
       this.gridGroup.rotation.z = this.hasGyro ? -this.phoneRollRad * 0.35 : 0;
     }
 
-    // Animate surface launch ripples
     for (let i = this.ripples.length - 1; i >= 0; i--) {
       const r = this.ripples[i];
       r.age += dt;
@@ -151,7 +205,7 @@ export class ARSurfaceManager {
         continue;
       }
       const t = r.age / r.maxAge;
-      const scale = 1 + t * 5.2;
+      const scale = 1 + t * 4.8;
       r.mesh.scale.setScalar(scale);
       r.mesh.material.opacity = (1 - t) * 0.85;
     }

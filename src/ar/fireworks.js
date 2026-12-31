@@ -168,23 +168,29 @@ export class SilentFireworksEngine {
   }
 
   /**
-   * Launches a glowing rocket from originPos upward and explodes into a silent 3D firework.
+   * Launches a glowing rocket from originPos along an optional 3D direction (defaults to upward;
+   * pass a vertical wall's surface normal to shoot sideways fireworks out of walls!).
    */
   launchRocket(originPos, options = {}) {
     const palette = options.palette || NYE_PALETTES[Math.floor(Math.random() * NYE_PALETTES.length)];
     const burstType = options.burstType || BURST_TYPES[Math.floor(Math.random() * BURST_TYPES.length)];
     const scale = options.scale || 1.0;
-    const riseHeight = options.riseHeight ?? (1.1 + Math.random() * 0.9) * scale;
-    const flightTime = options.flightTime ?? 0.42 + Math.random() * 0.26;
-    const lateralSpread = options.lateralSpread ?? 0.35;
+    const travelDist = options.riseHeight ?? (1.15 + Math.random() * 0.85) * scale;
+    const flightTime = options.flightTime ?? 0.42 + Math.random() * 0.24;
+    const lateralSpread = options.lateralSpread ?? 0.32;
+
+    const dir = (options.direction ? options.direction.clone().normalize() : new THREE.Vector3(0, 1, 0));
+    const speed = travelDist / flightTime;
+
+    const vel = dir.multiplyScalar(speed);
+    // Compensate slightly for gravity along flight arc
+    vel.y += 0.45 * flightTime * 1.4;
+    vel.x += (Math.random() - 0.5) * lateralSpread;
+    vel.z += (Math.random() - 0.5) * lateralSpread * 0.5;
 
     const rocket = {
       pos: originPos.clone(),
-      vel: new THREE.Vector3(
-        (Math.random() - 0.5) * lateralSpread,
-        riseHeight / flightTime + 0.45 * flightTime * 1.4,
-        (Math.random() - 0.5) * lateralSpread * 0.6
-      ),
+      vel,
       age: 0,
       flightTime,
       palette,
@@ -194,21 +200,21 @@ export class SilentFireworksEngine {
     };
 
     // Small initial muzzle sparkle puff at launch point
-    for (let i = 0; i < 14; i++) {
+    for (let i = 0; i < 12; i++) {
       const a = Math.random() * Math.PI * 2;
-      const spd = (0.3 + Math.random() * 0.8) * scale;
+      const spd = (0.3 + Math.random() * 0.75) * scale;
       this._spawnParticle({
         x: originPos.x,
         y: originPos.y,
         z: originPos.z,
-        vx: Math.cos(a) * spd,
-        vy: (0.4 + Math.random() * 1.1) * scale,
-        vz: Math.sin(a) * spd,
+        vx: Math.cos(a) * spd + vel.x * 0.2,
+        vy: Math.sin(a) * spd * 0.5 + vel.y * 0.25,
+        vz: Math.sin(a) * spd + vel.z * 0.2,
         colorHex: 0xffe89e,
         size: 0.16 * scale,
-        maxAge: 0.28 + Math.random() * 0.22,
+        maxAge: 0.26 + Math.random() * 0.2,
         drag: 0.92,
-        gravity: 2.2,
+        gravity: 2.0,
         twinkle: 1,
       });
     }
@@ -217,15 +223,171 @@ export class SilentFireworksEngine {
   }
 
   /**
-   * Launches a celebratory burst directly out of a tracked human or dog head.
+   * Emits sizzling orange-gold fuse sparks at a 3D world position (used by table party poppers).
    */
-  launchFromHead(headPos, headScale = 0.6) {
-    const s = THREE.MathUtils.clamp(headScale * 1.5, 0.55, 1.25);
+  emitFuseSpark(pos) {
+    for (let i = 0; i < 3; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const spd = 0.25 + Math.random() * 0.65;
+      this._spawnParticle({
+        x: pos.x,
+        y: pos.y,
+        z: pos.z,
+        vx: Math.cos(a) * spd,
+        vy: 0.35 + Math.random() * 0.65,
+        vz: Math.sin(a) * spd,
+        colorHex: i === 0 ? 0xffffff : i === 1 ? 0xffe066 : 0xff8c2b,
+        size: 0.11 + Math.random() * 0.08,
+        maxAge: 0.18 + Math.random() * 0.16,
+        drag: 0.92,
+        gravity: 2.8,
+        twinkle: 1,
+      });
+    }
+  }
+
+  /**
+   * Silent festive confetti & sparkle cone eruption out of a table party popper!
+   */
+  burstPartyPopper(pos, scale = 1.0) {
+    const palette = NYE_PALETTES[4]; // Festive Rainbow 2027
+    this._triggerBurstLight(pos, 0xffd86b);
+
+    // Bright golden pop flash at mouth of popper
+    for (let i = 0; i < 16; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const spd = (0.35 + Math.random() * 0.7) * scale;
+      this._spawnParticle({
+        x: pos.x,
+        y: pos.y,
+        z: pos.z,
+        vx: Math.cos(a) * spd,
+        vy: (0.8 + Math.random() * 1.2) * scale,
+        vz: Math.sin(a) * spd,
+        colorHex: 0xfff6c2,
+        size: 0.26 * scale,
+        maxAge: 0.26 + Math.random() * 0.14,
+        drag: 0.9,
+        gravity: 1.4,
+      });
+    }
+
+    // High-energy upward cone of multicolored confetti & golden glitter!
+    const count = 135;
+    for (let i = 0; i < count; i++) {
+      const angle = Math.random() * Math.PI * 2;
+      const spread = (0.25 + Math.random() * 1.05) * scale;
+      const upSpeed = (2.1 + Math.random() * 2.1) * scale;
+      const colorHex = i % 5 === 0 ? 0xffd86b : palette[i % palette.length];
+      this._spawnParticle({
+        x: pos.x + (Math.random() - 0.5) * 0.04,
+        y: pos.y,
+        z: pos.z + (Math.random() - 0.5) * 0.04,
+        vx: Math.cos(angle) * spread,
+        vy: upSpeed,
+        vz: Math.sin(angle) * spread,
+        colorHex,
+        size: (0.18 + Math.random() * 0.15) * scale,
+        maxAge: 1.4 + Math.random() * 0.85,
+        drag: 0.942,
+        gravity: 1.75,
+        twinkle: 1,
+      });
+    }
+  }
+
+  /**
+   * Launches hilarious twin fireworks straight out of both eyes of a tracked person!
+   * Bursts right in front of them in full view (never clipped off the top of the frame).
+   */
+  launchFromEyes(eyes, gazeDir, headScale = 0.5) {
+    const s = THREE.MathUtils.clamp(headScale * 1.35, 0.48, 1.05);
+    const palette = NYE_PALETTES[Math.floor(Math.random() * NYE_PALETTES.length)];
+    const forward = gazeDir ? gazeDir.clone().normalize() : new THREE.Vector3(0, 0.15, 1).normalize();
+
+    eyes.forEach((eyePos, idx) => {
+      // Fan left eye slightly left, right eye slightly right, shooting outward along gaze!
+      const sideSign = idx === 0 ? -1 : 1;
+      const dir = forward
+        .clone()
+        .add(new THREE.Vector3(sideSign * 0.42, 0.24, 0.15))
+        .normalize();
+
+      // Bright laser-eye sparkle flash right at the pupil!
+      for (let i = 0; i < 10; i++) {
+        const a = Math.random() * Math.PI * 2;
+        const spd = (0.15 + Math.random() * 0.45) * s;
+        this._spawnParticle({
+          x: eyePos.x,
+          y: eyePos.y,
+          z: eyePos.z,
+          vx: Math.cos(a) * spd,
+          vy: Math.sin(a) * spd,
+          vz: 0.25,
+          colorHex: i % 2 === 0 ? 0xffffff : palette[0],
+          size: 0.2 * s,
+          maxAge: 0.22 + Math.random() * 0.12,
+          drag: 0.9,
+          gravity: 0.3,
+          twinkle: 1,
+        });
+      }
+
+      this.launchRocket(eyePos, {
+        palette,
+        scale: s * 0.85,
+        direction: dir,
+        riseHeight: 0.52 * s + Math.random() * 0.16,
+        flightTime: 0.24 + Math.random() * 0.08,
+        lateralSpread: 0.12,
+      });
+    });
+  }
+
+  /**
+   * Launches celebratory fireworks out of a tracked human (from their eyes!) or dog head.
+   */
+  launchFromTarget(target) {
+    if (target.eyes && target.eyes.length === 2) {
+      this.launchFromEyes(target.eyes, target.gazeDir, target.scale);
+      return;
+    }
+    this.launchFromHead(target.position, target.scale, target.sy);
+  }
+
+  /**
+   * Launches celebratory fireworks out of a tracked head or manual pin.
+   * Adapts automatically when the head is near the top of the frame (sy < 0.45)
+   * so bursts fan outward left/right in full view instead of flying off the top edge!
+   */
+  launchFromHead(headPos, headScale = 0.6, sy = 0.5) {
+    const s = THREE.MathUtils.clamp(headScale * 1.45, 0.5, 1.15);
+
+    if (sy < 0.45) {
+      // Head is near top of frame: launch twin angled halo bursts left & right in full view!
+      const sideDirs = [
+        new THREE.Vector3(-0.78, 0.42, 0.35).normalize(),
+        new THREE.Vector3(0.78, 0.42, 0.35).normalize(),
+      ];
+      for (const dir of sideDirs) {
+        this.launchRocket(headPos, {
+          scale: s * 0.9,
+          direction: dir,
+          riseHeight: 0.42 * s + Math.random() * 0.18,
+          flightTime: 0.22 + Math.random() * 0.1,
+          lateralSpread: 0.15,
+        });
+      }
+      return;
+    }
+
+    // Head is lower in frame: short upward fountain that always bursts inside the frame
     this.launchRocket(headPos, {
       scale: s,
-      riseHeight: 0.85 * s + Math.random() * 0.45,
-      flightTime: 0.34 + Math.random() * 0.18,
-      lateralSpread: 0.28,
+      direction: new THREE.Vector3((Math.random() - 0.5) * 0.35, 1, 0.15).normalize(),
+      riseHeight: 0.55 * s + Math.random() * 0.25,
+      flightTime: 0.28 + Math.random() * 0.12,
+      lateralSpread: 0.22,
     });
   }
 
@@ -258,9 +420,10 @@ export class SilentFireworksEngine {
       schedule(waveDelay, () => {
         const heads = getHeadTargetsFn();
         if (heads.length > 0) {
-          heads.forEach((h, idx) => {
-            schedule(idx * 110, () => this.launchFromHead(h.position, h.scale));
-          });
+      const heads = getHeadTargetsFn();
+      heads.forEach((h, idx) => {
+        schedule(idx * 110, () => this.launchFromTarget(h));
+      });
         } else {
           for (let j = 0; j < 3; j++) {
             const p = getSurfacePointFn(0.25 + j * 0.25, 0.62);
@@ -285,7 +448,7 @@ export class SilentFireworksEngine {
     // Grand Climax Salvo at 8.2s
     schedule(8200, () => {
       const heads = getHeadTargetsFn();
-      heads.forEach((h) => this.launchFromHead(h.position, h.scale * 1.15));
+      heads.forEach((h) => this.launchFromTarget(h));
       for (let i = 0; i < 5; i++) {
         const p = getSurfacePointFn(0.15 + i * 0.175, 0.65);
         this.launchRocket(p, {

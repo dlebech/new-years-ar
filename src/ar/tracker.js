@@ -274,15 +274,30 @@ export class ARHeadTracker {
       const worldFaceWidth = worldLeft.distanceTo(worldRight);
       const scale = THREE.MathUtils.clamp(worldFaceWidth * 0.66, 0.14, 0.85);
 
+      // Compute exact 3D positions of BOTH eyes for hilarious eye-firework launches!
+      const lEyeLm = { x: (lm[33].x + lm[133].x) * 0.5, y: (lm[33].y + lm[133].y) * 0.5 };
+      const rEyeLm = { x: (lm[362].x + lm[263].x) * 0.5, y: (lm[362].y + lm[263].y) * 0.5 };
+      const pLEye = videoNormToScreenNorm(lEyeLm.x, lEyeLm.y, vw, vh, viewWidth, viewHeight, mirrored);
+      const pREye = videoNormToScreenNorm(rEyeLm.x, rEyeLm.y, vw, vh, viewWidth, viewHeight, mirrored);
+      const leftEyePos = screenNormToWorldAtDepth(pLEye.sx, pLEye.sy, depth * 0.96, this.camera);
+      const rightEyePos = screenNormToWorldAtDepth(pREye.sx, pREye.sy, depth * 0.96, this.camera);
+      const eyeCenterSx = (pLEye.sx + pREye.sx) * 0.5;
+      const eyeCenterSy = (pLEye.sy + pREye.sy) * 0.5;
+
+      // Gaze forward direction from head pose
+      const gazeDir = new THREE.Vector3(0, 0.16, 1).applyQuaternion(quat).normalize();
+
       nextHumans.push({
         id: `human-${i}`,
         kind: 'human',
-        sx: crownSx,
-        sy: crownSy,
-        hitRadius: Math.max(0.075, faceH * 0.65),
+        sx: eyeCenterSx,
+        sy: eyeCenterSy,
+        hitRadius: Math.max(0.085, faceH * 0.72),
         position,
         quaternion: quat,
         scale,
+        eyes: [leftEyePos, rightEyePos],
+        gazeDir,
       });
     }
 
