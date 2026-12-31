@@ -57,7 +57,11 @@ export class ARHeadTracker {
     this.error = null;
 
     this.lastVideoTime = -1;
-    this.frameCounter = 0;
+    this.lastFaceInferMs = 0;
+    this.lastDogInferMs = 0;
+    // Decoupled ML intervals (ms) so Three.js fireworks stay buttery 60fps on mobile
+    this.faceIntervalMs = 55; // ~18 Hz (smoothly lerped at 60fps)
+    this.dogIntervalMs = 190; // ~5 Hz (dogs tracked smoothly without choking GPU)
 
     // Cached detections
     this.humanTargets = [];
@@ -173,7 +177,7 @@ export class ARHeadTracker {
   }
 
   /**
-   * Runs inference on the current video frame (throttled nicely for mobile battery/FPS).
+   * Runs staggered, time-throttled inference so the 60fps WebGL fireworks loop never stalls on mobile.
    */
   detect(video, viewWidth, viewHeight, mirrored, nowMs) {
     if (!this.ready || !video || video.readyState < 2 || video.videoWidth === 0) {
@@ -181,28 +185,33 @@ export class ARHeadTracker {
     }
 
     if (video.currentTime === this.lastVideoTime) return;
-    this.lastVideoTime = video.currentTime;
-    this.frameCounter++;
 
     const vw = video.videoWidth;
     const vh = video.videoHeight;
 
-    // 1. Human 3D Face Tracking (every frame)
-    if (this.faceLandmarker) {
+    // Stagger human face & dog detection so both never run on the same animation frame!
+    const dueFace = this.faceLandmarker && nowMs - this.lastFaceInferMs >= this.faceIntervalMs;
+    const dueDog = this.objectDetector && nowMs - this.lastDogInferMs >= this.dogIntervalMs;
+
+    if (dueFace) {
+      this.lastVideoTime = video.currentTime;
+      this.lastFaceInferMs = nowMs;
       try {
         const res = this.faceLandmarker.detectForVideo(video, nowMs);
         this._processHumanFaces(res, vw, vh, viewWidth, viewHeight, mirrored);
-      } catch (e) {
+      } catch {
         // Ignore transient timestamp/frame errors
       }
+      return;
     }
 
-    // 2. Dog Detection (every 2nd frame to keep 60fps smooth on mobile)
-    if (this.objectDetector && this.frameCounter % 2 === 0) {
+    if (dueDog) {
+      this.lastVideoTime = video.currentTime;
+      this.lastDogInferMs = nowMs;
       try {
         const res = this.objectDetector.detectForVideo(video, nowMs);
         this._processDogs(res, vw, vh, viewWidth, viewHeight, mirrored, nowMs);
-      } catch (e) {
+      } catch {
         // Ignore transient errors
       }
     }
@@ -234,10 +243,11 @@ export class ARHeadTracker {
       if (faceW < 0.03) continue;
 
       // Crown position slightly above forehead landmark along face up vector
+      // so the hat sits perched on the top of the head rather than over the eyebrows
       const upX = pTop.sx - pChin.sx;
       const upY = pTop.sy - pChin.sy;
-      const crownSx = pTop.sx + upX * 0.08;
-      const crownSy = pTop.sy + upY * 0.08;
+      const crownSx = pTop.sx + upX * 0.14;
+      const crownSy = pTop.sy + upY * 0.14;
 
       // Estimate 3D depth inversely proportional to apparent face width
       const depth = THREE.MathUtils.clamp(0.46 / Math.max(0.05, faceW), 1.35, 5.2);

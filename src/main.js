@@ -43,15 +43,15 @@ let isPinMode = false;
 let isStarted = false;
 let toastTimer = null;
 
-// Three.js Scene Setup
+// Three.js Scene Setup (optimized for 60fps mobile WebGL)
 const renderer = new THREE.WebGLRenderer({
   canvas: arCanvas,
   alpha: true,
   antialias: true,
-  preserveDrawingBuffer: true,
+  preserveDrawingBuffer: false,
   powerPreference: 'high-performance',
 });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.15;
@@ -143,8 +143,9 @@ async function startCamera(mode) {
     audio: false, // Strictly no audio!
     video: {
       facingMode: { ideal: mode },
-      width: { ideal: 1280 },
-      height: { ideal: 720 },
+      width: { ideal: 960 },
+      height: { ideal: 540 },
+      frameRate: { ideal: 30, max: 30 },
     },
   };
 

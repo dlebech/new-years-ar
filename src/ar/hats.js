@@ -337,17 +337,70 @@ function create2027CrownMesh() {
   return group;
 }
 
+function createHeadOccluder() {
+  // Depth-only invisible head sphere that occludes the back rim of the hat
+  // so it wraps around the user's/dog's head instead of floating in front of the face.
+  const geo = new THREE.SphereGeometry(0.56, 20, 16);
+  geo.scale(0.95, 1.05, 0.98);
+  const mat = new THREE.MeshBasicMaterial({
+    colorWrite: false,
+    depthWrite: true,
+  });
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.position.set(0, -0.34, -0.04);
+  mesh.renderOrder = -1;
+  return mesh;
+}
+
+function createBrimShadowRing() {
+  // Soft dark contact shadow right under the hat brim to visually ground it on hair/fur
+  const canvas = document.createElement('canvas');
+  canvas.width = 128;
+  canvas.height = 128;
+  const ctx = canvas.getContext('2d');
+  const grad = ctx.createRadialGradient(64, 64, 24, 64, 64, 62);
+  grad.addColorStop(0.0, 'rgba(0, 0, 0, 0.42)');
+  grad.addColorStop(0.65, 'rgba(0, 0, 0, 0.28)');
+  grad.addColorStop(1.0, 'rgba(0, 0, 0, 0.0)');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 128, 128);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  const mat = new THREE.MeshBasicMaterial({
+    map: tex,
+    transparent: true,
+    depthWrite: false,
+  });
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(1.42, 1.42), mat);
+  mesh.rotation.x = -Math.PI / 2;
+  mesh.position.y = -0.01;
+  return mesh;
+}
+
 function createHatVariant(styleId) {
+  let hat = null;
   switch (styleId) {
     case 'party-cone':
-      return createPartyConeMesh();
+      hat = createPartyConeMesh();
+      break;
     case 'top-hat':
-      return createTopHatMesh();
+      hat = createTopHatMesh();
+      break;
     case 'crown-2027':
-      return create2027CrownMesh();
+      hat = create2027CrownMesh();
+      break;
     default:
       return null;
   }
+
+  // Slight natural backward tilt so hats perch on top of the head rather than dipping over eyes
+  hat.rotation.x = -0.14;
+  hat.add(createBrimShadowRing());
+
+  const wrapper = new THREE.Group();
+  wrapper.add(createHeadOccluder());
+  wrapper.add(hat);
+  return wrapper;
 }
 
 /**

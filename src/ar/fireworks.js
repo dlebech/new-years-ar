@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 
-const MAX_PARTICLES = 4800;
+const MAX_PARTICLES = 2400;
 
 const NYE_PALETTES = [
   [0xffd86b, 0xfff4c2, 0xffa826], // Champagne Gold
@@ -73,7 +73,7 @@ export class SilentFireworksEngine {
     const mat = new THREE.ShaderMaterial({
       uniforms: {
         uMap: { value: tex },
-        uPixelRatio: { value: Math.min(window.devicePixelRatio || 1, 2) },
+        uPixelRatio: { value: Math.min(window.devicePixelRatio || 1, 1.5) },
       },
       vertexShader: `
         attribute float aSize;
@@ -342,7 +342,7 @@ export class SilentFireworksEngine {
     }
 
     if (burstType === 'willow') {
-      const count = 170;
+      const count = 105;
       for (let i = 0; i < count; i++) {
         const theta = Math.random() * Math.PI * 2;
         const phi = Math.acos(2 * Math.random() - 1);
@@ -370,8 +370,8 @@ export class SilentFireworksEngine {
       const tiltZ = (Math.random() - 0.5) * 1.1;
       const euler = new THREE.Euler(tiltX, 0, tiltZ);
       const rings = [
-        { count: 95, speed: 2.1 * scale, color: palette[0] },
-        { count: 65, speed: 1.25 * scale, color: palette[1 % palette.length] },
+        { count: 60, speed: 2.1 * scale, color: palette[0] },
+        { count: 42, speed: 1.25 * scale, color: palette[1 % palette.length] },
       ];
       for (const ring of rings) {
         for (let i = 0; i < ring.count; i++) {
@@ -400,7 +400,7 @@ export class SilentFireworksEngine {
 
     if (burstType === 'starburst') {
       const points = 5;
-      const perEdge = 24;
+      const perEdge = 15;
       const rotZ = Math.random() * Math.PI;
       for (let p = 0; p < points * 2; p++) {
         const a1 = (p / (points * 2)) * Math.PI * 2 + rotZ;
@@ -433,7 +433,7 @@ export class SilentFireworksEngine {
 
     // Chrysanthemum or Confetti Glitter
     const isConfetti = burstType === 'confetti';
-    const count = isConfetti ? 190 : 165;
+    const count = isConfetti ? 115 : 105;
     for (let i = 0; i < count; i++) {
       const theta = Math.random() * Math.PI * 2;
       const phi = Math.acos(2 * Math.random() - 1);
@@ -513,7 +513,7 @@ export class SilentFireworksEngine {
         continue;
       }
 
-      const d = Math.pow(this.drag[i], safeDt * 60);
+      const d = Math.max(0.84, 1 - (1 - this.drag[i]) * safeDt * 60);
       this.vx[i] *= d;
       this.vy[i] = this.vy[i] * d - this.gravity[i] * safeDt;
       this.vz[i] *= d;
