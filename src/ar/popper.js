@@ -101,9 +101,9 @@ export class PartyPopperManager {
     const root = new THREE.Group();
     root.position.copy(worldPos);
 
-    // Scale naturally based on distance from camera so it looks table-sized (works in WebXR meters too!)
-    const dist = this.camera.position.distanceTo(worldPos);
-    const scale = THREE.MathUtils.clamp(dist * 0.13, 0.12, 0.52);
+    // Fixed real-world 3D physical size (~28cm tall) so perspective depth makes
+    // closer poppers look larger and farther floor poppers look naturally smaller!
+    const scale = 0.24;
     root.scale.setScalar(scale);
 
     // Flared stable base
