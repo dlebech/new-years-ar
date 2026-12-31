@@ -25,19 +25,28 @@
 
       <!-- Top HUD bar -->
       <header id="top-bar" class="hud hidden">
-        <div class="status-pill" id="tracking-pill">
-          <span class="dot"></span>
-          <span id="tracking-status">Ready</span>
+        <div class="top-left">
+          <button id="btn-debug" class="icon-btn icon-only" title="Debug Info &amp; Surface Grid" aria-label="Debug Info">
+            <span class="btn-emoji">🐞</span>
+          </button>
+          <div class="status-pill hidden" id="tracking-pill">
+            <span class="dot"></span>
+            <span id="tracking-status">Ready</span>
+          </div>
+          <button id="btn-surface-grid" class="icon-btn hidden" title="Toggle Virtual Surface Grid" aria-label="Toggle Virtual Surface Grid">
+            <span class="btn-emoji">📐</span>
+            <span class="btn-label">Grid</span>
+          </button>
         </div>
 
         <div class="top-actions">
+          <button id="btn-webxr" class="icon-btn accent-xr hidden" title="Real Surface AR (WebXR)" aria-label="Real Surface AR">
+            <span class="btn-emoji">🌐</span>
+            <span class="btn-label">Surface AR</span>
+          </button>
           <button id="btn-popper-mode" class="icon-btn" title="Place Table Party Popper" aria-label="Place Table Party Popper">
             <span class="btn-emoji">🧨</span>
             <span class="btn-label">Popper</span>
-          </button>
-          <button id="btn-surface-grid" class="icon-btn" title="Toggle AR Surface Grid" aria-label="Toggle AR Surface Grid">
-            <span class="btn-emoji">📐</span>
-            <span class="btn-label">Grid</span>
           </button>
           <button id="btn-pin-mode" class="icon-btn" title="Tap-to-Pin Head Fallback" aria-label="Tap-to-Pin Head Fallback">
             <span class="btn-emoji">📌</span>
@@ -75,15 +84,9 @@
         </div>
 
         <div class="dock-row primary-row">
-          <div class="silent-badge" title="100% Silent — Dog Safe">
-            <span>🔇 Dog-Safe Silent</span>
-          </div>
           <button id="btn-photo" class="shutter-btn" aria-label="Take Photo" title="Take Photo">
             <span class="shutter-inner"></span>
           </button>
-          <div class="hint-badge">
-            <span>Tap anywhere 🎇</span>
-          </div>
         </div>
       </footer>
 

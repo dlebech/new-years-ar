@@ -4,6 +4,7 @@ import { SilentFireworksEngine } from './ar/fireworks.js';
 import { ARSurfaceManager } from './ar/surface.js';
 import { ARHeadTracker, screenNormToWorldAtDepth } from './ar/tracker.js';
 import { PartyPopperManager } from './ar/popper.js';
+import { WebXRARController } from './ar/webxr.js';
 import { captureARPhoto } from './utils/photo.js';
 
 // DOM Elements
@@ -17,14 +18,18 @@ const btnStartAR = document.getElementById('btn-start-ar');
 const btnStartDemo = document.getElementById('btn-start-demo');
 const startError = document.getElementById('start-error');
 
+const appRoot = document.getElementById('app');
 const topBar = document.getElementById('top-bar');
 const bottomDock = document.getElementById('bottom-dock');
+const trackingPill = document.getElementById('tracking-pill');
 const trackingStatusEl = document.getElementById('tracking-status');
 const modeBanner = document.getElementById('mode-banner');
 const modeBannerText = document.getElementById('mode-banner-text');
 const btnLightPoppers = document.getElementById('btn-light-poppers');
 const btnClearPins = document.getElementById('btn-clear-pins');
 
+const btnDebug = document.getElementById('btn-debug');
+const btnWebXR = document.getElementById('btn-webxr');
 const btnPopperMode = document.getElementById('btn-popper-mode');
 const btnSurfaceGrid = document.getElementById('btn-surface-grid');
 const btnPinMode = document.getElementById('btn-pin-mode');
@@ -44,6 +49,7 @@ let currentStream = null;
 let isDemoMode = false;
 let isPinMode = false;
 let isPopperMode = false;
+let isDebugMode = false;
 let isStarted = false;
 let toastTimer = null;
 
@@ -82,6 +88,74 @@ const fireworks = new SilentFireworksEngine(scene);
 const surfaces = new ARSurfaceManager(scene, camera);
 const tracker = new ARHeadTracker(camera);
 const poppers = new PartyPopperManager(scene, camera, fireworks);
+
+const webxr = new WebXRARController({
+  renderer,
+  scene,
+  camera,
+  onStart: () => {
+    // Pause <video> because WebXR draws the native ARCore camera feed behind WebGL
+    video.classList.add('hidden');
+    btnFlipCamera.classList.add('hidden');
+    btnPinMode.classList.add('hidden');
+    btnWebXR.classList.add('active');
+    btnWebXR.querySelector('.btn-label').textContent = 'Exit AR';
+    showToast('Real ARCore Surface Detection ON! Move phone to scan tables & walls 🌐', 3000);
+  },
+  onEnd: () => {
+    if (!isDemoMode) {
+      video.classList.remove('hidden');
+      btnFlipCamera.classList.remove('hidden');
+    }
+    btnPinMode.classList.remove('hidden');
+    btnWebXR.classList.remove('active');
+    btnWebXR.querySelector('.btn-label').textContent = 'Surface AR';
+    camera.position.set(0, 0, 0);
+    camera.quaternion.identity();
+    showToast('Back to Face & Dog Camera Mode', 1600);
+  },
+  onTapSurface: (hitPose) => {
+    // In real WebXR Surface AR: either place a true 6DoF world-anchored popper or shoot perpendicular fireworks!
+    if (isPopperMode) {
+      surfaces.spawnSurfaceRipple(hitPose.position, hitPose.surfaceType, hitPose.normal);
+      poppers.placePopper(hitPose.position);
+      updateModeBanner();
+      showToast('Party popper anchored on surface! Tap Light All 🔥', 1800);
+      return;
+    }
+
+    // If user tapped near an existing placed popper in 3D space, light its fuse!
+    let closestPopper = null;
+    let closestDist = 0.28;
+    for (const p of poppers.poppers) {
+      if (p.state !== 'idle') continue;
+      const d = p.root.position.distanceTo(hitPose.position);
+      if (d < closestDist) {
+        closestDist = d;
+        closestPopper = p;
+      }
+    }
+    if (closestPopper) {
+      poppers.lightPopper(closestPopper);
+      updateModeBanner();
+      showToast('Fuse lit! 🔥', 1400);
+      return;
+    }
+
+    surfaces.spawnSurfaceRipple(hitPose.position, hitPose.surfaceType, hitPose.normal);
+    fireworks.launchRocket(hitPose.position, {
+      scale: 0.75,
+      direction: hitPose.normal,
+    });
+  },
+});
+
+// Reveal "Surface AR" button automatically on WebXR-capable Android phones (e.g. Pixel 8 Chrome)
+webxr.checkSupport().then((supported) => {
+  if (supported) {
+    btnWebXR.classList.remove('hidden');
+  }
+});
 
 function resize() {
   const w = window.innerWidth;
@@ -406,6 +480,30 @@ btnFlipCamera.addEventListener('click', async () => {
   }
 });
 
+btnDebug.addEventListener('click', () => {
+  isDebugMode = !isDebugMode;
+  btnDebug.classList.toggle('active', isDebugMode);
+  trackingPill.classList.toggle('hidden', !isDebugMode);
+  btnSurfaceGrid.classList.toggle('hidden', !isDebugMode);
+  if (!isDebugMode) {
+    surfaces.setGridVisible(false);
+    btnSurfaceGrid.classList.remove('active');
+  }
+});
+
+btnWebXR.addEventListener('click', async () => {
+  if (webxr.active) {
+    await webxr.stop();
+    return;
+  }
+  try {
+    await webxr.start(appRoot);
+  } catch (err) {
+    console.error('WebXR start failed:', err);
+    showToast('Could not start WebXR Surface AR');
+  }
+});
+
 btnSurfaceGrid.addEventListener('click', () => {
   const on = surfaces.toggleGrid();
   btnSurfaceGrid.classList.toggle('active', on);
@@ -514,7 +612,7 @@ btnPhoto.addEventListener('click', async () => {
 
 // --- AR Tap Interaction (Tap any Head or any Surface) ---
 arCanvas.addEventListener('pointerdown', (e) => {
-  if (!isStarted) return;
+  if (!isStarted || webxr.active) return;
   const rect = arCanvas.getBoundingClientRect();
   const sx = (e.clientX - rect.left) / rect.width;
   const sy = (e.clientY - rect.top) / rect.height;
@@ -564,36 +662,37 @@ arCanvas.addEventListener('pointerdown', (e) => {
   });
 });
 
-// --- Main Animation Loop ---
+// --- Main Animation Loop (WebXR-compatible via setAnimationLoop) ---
 const clock = new THREE.Clock();
 let statusAccum = 0;
 
-function animate(nowMs) {
-  requestAnimationFrame(animate);
+renderer.setAnimationLoop((nowMs, xrFrame) => {
   const dt = Math.min(clock.getDelta(), 0.05);
   const elapsed = clock.elapsedTime;
 
   if (isStarted) {
-    if (isDemoMode) {
+    if (webxr.active) {
+      webxr.updateFrame(xrFrame);
+    } else if (isDemoMode) {
       drawDemoRoom(elapsed);
     } else {
       tracker.detect(video, window.innerWidth, window.innerHeight, facingMode === 'user', nowMs);
     }
 
-    const targets = tracker.getAllTargets();
+    const targets = webxr.active ? [] : tracker.getAllTargets();
     hats.update(targets, dt, elapsed);
-    surfaces.update(dt);
+    surfaces.update(dt, webxr.active);
     poppers.update(dt, elapsed);
     fireworks.update(dt, elapsed);
 
-    statusAccum += dt;
-    if (statusAccum > 0.35) {
-      statusAccum = 0;
-      updateStatusPill();
+    if (isDebugMode) {
+      statusAccum += dt;
+      if (statusAccum > 0.35) {
+        statusAccum = 0;
+        updateStatusPill();
+      }
     }
   }
 
   renderer.render(scene, camera);
-}
-
-requestAnimationFrame(animate);
+});

@@ -128,10 +128,23 @@ body,
   flex-shrink: 0;
 }
 
+.top-left,
 .top-actions {
   display: flex;
   align-items: center;
   gap: 6px;
+}
+
+.icon-btn.icon-only {
+  width: 38px;
+  padding: 0;
+  justify-content: center;
+}
+
+.icon-btn.accent-xr {
+  border-color: rgba(108, 229, 255, 0.55);
+  background: rgba(56, 189, 248, 0.24);
+  color: #e0f7ff;
 }
 
 .icon-btn {
@@ -264,7 +277,7 @@ body,
 }
 
 .primary-row {
-  justify-content: space-between;
+  justify-content: center;
   max-width: 440px;
   width: 100%;
   margin: 0 auto;
