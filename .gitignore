@@ -1,0 +1,26 @@
+# Dependencies
+node_modules/
+
+# Build output
+dist/
+
+# Generated / copied WASM binaries
+public/wasm/
+
+# Local TLS certificates & secrets
+certs/
+*.pem
+*.key
+*.crt
+.env
+.env.*
+
+# Netlify local state
+.netlify/
+
+# Logs & OS/Editor files
+*.log
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
+    />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="theme-color" content="#070b18" />
+    <title>2027 Silent AR Fireworks &amp; Hats</title>
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body>
+    <div id="app">
+      <!-- Live camera feed (mirrored only when front-facing) -->
+      <video id="camera-video" autoplay playsinline muted></video>
+      <!-- Fallback demo canvas when no physical camera is available -->
+      <canvas id="demo-backdrop" class="hidden"></canvas>
+      <!-- Three.js 3D AR overlay -->
+      <canvas id="ar-canvas"></canvas>
+      <!-- Subtle silent camera shutter flash -->
+      <div id="shutter-flash"></div>
+
+      <!-- Top HUD bar -->
+      <header id="top-bar" class="hud hidden">
+        <div class="status-pill" id="tracking-pill">
+          <span class="dot"></span>
+          <span id="tracking-status">Ready</span>
+        </div>
+
+        <div class="top-actions">
+          <button id="btn-surface-grid" class="icon-btn" title="Toggle AR Surface Grid" aria-label="Toggle AR Surface Grid">
+            <span class="btn-emoji">📐</span>
+            <span class="btn-label">Grid</span>
+          </button>
+          <button id="btn-pin-mode" class="icon-btn" title="Tap-to-Pin Head Fallback" aria-label="Tap-to-Pin Head Fallback">
+            <span class="btn-emoji">📌</span>
+            <span class="btn-label">Pin</span>
+          </button>
+          <button id="btn-flip-camera" class="icon-btn" title="Switch Camera" aria-label="Switch Camera">
+            <span class="btn-emoji">🔄</span>
+            <span class="btn-label">Flip</span>
+          </button>
+        </div>
+      </header>
+
+      <!-- Context banner for Pin mode / hints -->
+      <div id="mode-banner" class="hidden">
+        <span id="mode-banner-text">Tap a person or dog's head to pin a hat</span>
+        <button id="btn-clear-pins" class="mini-btn hidden">Clear Pins</button>
+      </div>
+
+      <!-- Bottom thumb-friendly control dock -->
+      <footer id="bottom-dock" class="hud hidden">
+        <div class="dock-row secondary-row">
+          <button id="btn-hat-cycle" class="pill-btn">
+            <span class="pill-icon" id="hat-icon">🎉</span>
+            <span id="hat-label">Party Cone</span>
+          </button>
+          <button id="btn-all-heads" class="pill-btn accent-gold">
+            <span class="pill-icon">✨</span>
+            <span>All Heads</span>
+          </button>
+          <button id="btn-finale" class="pill-btn accent-fire">
+            <span class="pill-icon">🎆</span>
+            <span>Finale</span>
+          </button>
+        </div>
+
+        <div class="dock-row primary-row">
+          <div class="silent-badge" title="100% Silent — Dog Safe">
+            <span>🔇 Dog-Safe Silent</span>
+          </div>
+          <button id="btn-photo" class="shutter-btn" aria-label="Take Photo" title="Take Photo">
+            <span class="shutter-inner"></span>
+          </button>
+          <div class="hint-badge">
+            <span>Tap anywhere 🎇</span>
+          </div>
+        </div>
+      </footer>
+
+      <!-- Welcome / Start Screen -->
+      <div id="start-overlay">
+        <div class="start-card">
+          <div class="badge-2027">HAPPY NEW YEAR 2027</div>
+          <h1>Silent AR Fireworks &amp; Party Hats</h1>
+          <p class="subtitle">
+            100% silent &amp; dog-friendly. Point your camera at friends, pups, or any surface to launch 3D fireworks and fit festive 2027 hats.
+          </p>
+          <ul class="feature-list">
+            <li><span>🐾</span> Tracks people &amp; dogs simultaneously</li>
+            <li><span>🎩</span> 3 switchable 3D New Year's 2027 hats</li>
+            <li><span>🎆</span> Tap any surface or head for silent bursts</li>
+            <li><span>📸</span> One-tap photo capture</li>
+          </ul>
+          <button id="btn-start-ar" class="start-btn">Start AR Camera</button>
+          <button id="btn-start-demo" class="demo-btn">Try Demo Room (No Camera)</button>
+          <p id="start-error" class="error-text hidden"></p>
+        </div>
+      </div>
+
+      <!-- Toast notification -->
+      <div id="toast" class="hidden"></div>
+    </div>
+
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
