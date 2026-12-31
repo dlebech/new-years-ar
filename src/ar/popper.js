@@ -309,12 +309,12 @@ export class PartyPopperManager {
           p.body.scale.set(1, 1, 1);
         }
 
-        // Cleanly shrink & remove spent popper after 4.5s
-        if (p.popAge > 3.8) {
-          const fade = Math.max(0.01, 1 - (p.popAge - 3.8) / 0.7);
+        // Cleanly shrink & remove spent popper shortly after popping (~1.9s)
+        if (p.popAge > 1.4) {
+          const fade = Math.max(0.01, 1 - (p.popAge - 1.4) / 0.5);
           p.root.scale.setScalar(p.scale * fade);
         }
-        if (p.popAge >= 4.5) {
+        if (p.popAge >= 1.9) {
           this.scene.remove(p.root);
           this.poppers.splice(i, 1);
         }
