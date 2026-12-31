@@ -26,13 +26,11 @@ const trackingStatusEl = document.getElementById('tracking-status');
 const modeBanner = document.getElementById('mode-banner');
 const modeBannerText = document.getElementById('mode-banner-text');
 const btnLightPoppers = document.getElementById('btn-light-poppers');
-const btnClearPins = document.getElementById('btn-clear-pins');
 
 const btnDebug = document.getElementById('btn-debug');
 const btnWebXR = document.getElementById('btn-webxr');
 const btnPopperMode = document.getElementById('btn-popper-mode');
 const btnSurfaceGrid = document.getElementById('btn-surface-grid');
-const btnPinMode = document.getElementById('btn-pin-mode');
 const btnFlipCamera = document.getElementById('btn-flip-camera');
 
 const btnHatCycle = document.getElementById('btn-hat-cycle');
@@ -47,7 +45,6 @@ const toastEl = document.getElementById('toast');
 let facingMode = 'environment'; // 'environment' (rear) or 'user' (front selfie)
 let currentStream = null;
 let isDemoMode = false;
-let isPinMode = false;
 let isPopperMode = false;
 let isDebugMode = false;
 let isStarted = false;
@@ -97,7 +94,6 @@ const webxr = new WebXRARController({
     // Pause <video> because WebXR draws the native ARCore camera feed behind WebGL
     video.classList.add('hidden');
     btnFlipCamera.classList.add('hidden');
-    btnPinMode.classList.add('hidden');
     btnWebXR.classList.add('active');
     btnWebXR.querySelector('.btn-label').textContent = 'Exit AR';
     showToast('Real ARCore Surface Detection ON! Move phone to scan tables & walls 🌐', 3000);
@@ -107,7 +103,6 @@ const webxr = new WebXRARController({
       video.classList.remove('hidden');
       btnFlipCamera.classList.remove('hidden');
     }
-    btnPinMode.classList.remove('hidden');
     btnWebXR.classList.remove('active');
     btnWebXR.querySelector('.btn-label').textContent = 'Surface AR';
     camera.position.set(0, 0, 0);
@@ -183,7 +178,6 @@ function showToast(msg, durationMs = 2000) {
 }
 
 function updateModeBanner() {
-  const pinCount = tracker.manualPins.length;
   const idlePoppers = poppers.poppers.filter((p) => p.state === 'idle').length;
 
   if (isPopperMode) {
@@ -193,15 +187,6 @@ function updateModeBanner() {
         ? 'Tap table to add more, or tap a popper to light its fuse!'
         : 'Tap a table/floor to place a 2027 Party Popper';
     btnLightPoppers.classList.toggle('hidden', idlePoppers === 0);
-    btnClearPins.classList.add('hidden');
-    return;
-  }
-
-  if (isPinMode) {
-    modeBanner.classList.remove('hidden');
-    modeBannerText.textContent = 'Tap any person or dog head to pin a hat';
-    btnLightPoppers.classList.add('hidden');
-    btnClearPins.classList.toggle('hidden', pinCount === 0);
     return;
   }
 
@@ -209,15 +194,6 @@ function updateModeBanner() {
     modeBanner.classList.remove('hidden');
     modeBannerText.textContent = `${idlePoppers} party popper${idlePoppers === 1 ? '' : 's'} ready — tap to light fuse!`;
     btnLightPoppers.classList.remove('hidden');
-    btnClearPins.classList.add('hidden');
-    return;
-  }
-
-  if (pinCount > 0) {
-    modeBanner.classList.remove('hidden');
-    modeBannerText.textContent = `${pinCount} pinned head${pinCount === 1 ? '' : 's'} active`;
-    btnLightPoppers.classList.add('hidden');
-    btnClearPins.classList.remove('hidden');
     return;
   }
 
@@ -227,13 +203,12 @@ function updateModeBanner() {
 function updateStatusPill() {
   const counts = tracker.getSummaryCounts();
   if (counts.total === 0) {
-    trackingStatusEl.textContent = isDemoMode ? 'Demo Room' : 'Point at people, dogs, or tap';
+    trackingStatusEl.textContent = isDemoMode ? 'Demo Room' : 'Scanning...';
     return;
   }
   const parts = [];
   if (counts.humans > 0) parts.push(`${counts.humans} ${counts.humans === 1 ? 'person' : 'people'}`);
   if (counts.dogs > 0) parts.push(`${counts.dogs} ${counts.dogs === 1 ? 'dog' : 'dogs'}`);
-  if (counts.pins > 0) parts.push(`${counts.pins} pinned`);
   trackingStatusEl.textContent = parts.join(' · ');
 }
 
@@ -512,10 +487,6 @@ btnSurfaceGrid.addEventListener('click', () => {
 
 btnPopperMode.addEventListener('click', () => {
   isPopperMode = !isPopperMode;
-  if (isPopperMode) {
-    isPinMode = false;
-    btnPinMode.classList.remove('active');
-  }
   btnPopperMode.classList.toggle('active', isPopperMode);
   updateModeBanner();
 });
@@ -526,22 +497,6 @@ btnLightPoppers.addEventListener('click', () => {
     showToast(`🔥 Lighting ${lit} fuse${lit === 1 ? '' : 's'}!`, 1600);
     updateModeBanner();
   }
-});
-
-btnPinMode.addEventListener('click', () => {
-  isPinMode = !isPinMode;
-  if (isPinMode) {
-    isPopperMode = false;
-    btnPopperMode.classList.remove('active');
-  }
-  btnPinMode.classList.toggle('active', isPinMode);
-  updateModeBanner();
-});
-
-btnClearPins.addEventListener('click', () => {
-  tracker.clearManualPins();
-  updateModeBanner();
-  showToast('Cleared pinned heads', 1400);
 });
 
 btnHatCycle.addEventListener('click', () => {
@@ -616,14 +571,6 @@ arCanvas.addEventListener('pointerdown', (e) => {
   const rect = arCanvas.getBoundingClientRect();
   const sx = (e.clientX - rect.left) / rect.width;
   const sy = (e.clientY - rect.top) / rect.height;
-
-  if (isPinMode) {
-    const pin = tracker.addManualPin(sx, sy);
-    fireworks.launchFromHead(pin.position, pin.scale, pin.sy);
-    updateModeBanner();
-    showToast('Head pinned! Tap Pin again when done 📌', 1600);
-    return;
-  }
 
   // Always check if user tapped an existing placed party popper to light its fuse!
   const tappedPopper = poppers.findTappedPopper(sx, sy);

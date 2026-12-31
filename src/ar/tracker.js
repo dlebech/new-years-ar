@@ -66,13 +66,11 @@ export class ARHeadTracker {
     // Cached detections
     this.humanTargets = [];
     this.dogTargets = [];
-    this.manualPins = [];
     this.demoTargets = [];
 
     // Persistent ID assignment for dogs so hats don't swap between the two dogs
     this._dogTracks = []; // { id, sx, sy, scale, lastSeen }
     this._nextDogId = 1;
-    this._nextPinId = 1;
 
     this._tmpMatrix = new THREE.Matrix4();
     this._tmpQuat = new THREE.Quaternion();
@@ -141,32 +139,10 @@ export class ARHeadTracker {
     } catch (err) {
       console.error('Tracker init failed:', err);
       this.error = err?.message || 'Vision model load failed';
-      onStatus?.('Pin mode ready (AI unavailable)');
+      onStatus?.('AI vision unavailable');
     } finally {
       this.loading = false;
     }
-  }
-
-  addManualPin(sx, sy) {
-    const depth = 2.6;
-    const position = screenNormToWorldAtDepth(sx, sy, depth, this.camera);
-    const id = `pin-${this._nextPinId++}`;
-    const pin = {
-      id,
-      kind: 'pin',
-      sx,
-      sy,
-      hitRadius: 0.085,
-      position,
-      quaternion: new THREE.Quaternion(),
-      scale: 0.34,
-    };
-    this.manualPins.push(pin);
-    return pin;
-  }
-
-  clearManualPins() {
-    this.manualPins.length = 0;
   }
 
   /**
@@ -397,10 +373,10 @@ export class ARHeadTracker {
   }
 
   /**
-   * Returns all currently active head targets (humans + dogs + manual pins + demo targets).
+   * Returns all currently active head targets (humans + dogs + demo targets).
    */
   getAllTargets() {
-    return [...this.humanTargets, ...this.dogTargets, ...this.manualPins, ...this.demoTargets];
+    return [...this.humanTargets, ...this.dogTargets, ...this.demoTargets];
   }
 
   /**
@@ -423,12 +399,10 @@ export class ARHeadTracker {
     const all = this.getAllTargets();
     let humans = 0;
     let dogs = 0;
-    let pins = 0;
     for (const t of all) {
       if (t.kind === 'human') humans++;
       else if (t.kind === 'dog') dogs++;
-      else pins++;
     }
-    return { humans, dogs, pins, total: all.length };
+    return { humans, dogs, total: all.length };
   }
 }
